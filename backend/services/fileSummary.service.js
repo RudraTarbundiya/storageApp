@@ -2,8 +2,8 @@ import File from '../models/fileModel.js'
 import { getS3ObjectBuffer } from './s3.service.js'
 
 const WORD_LIMIT = 3000
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite'
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_GEMINI_API_KEY
+const GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.1-8b-instant'
+const GROQ_API_KEY = process.env.GROQ_API_KEY
 
 const TEXT_EXTENSIONS = new Set([
     'txt', 'md', 'markdown', 'csv', 'json', 'xml', 'html', 'htm', 'log', 'rtf', 'yaml', 'yml',
@@ -87,45 +87,45 @@ const buildSummaryPrompt = (fileName, text) => {
     ].join('\n')
 }
 
-const callGemini = async ({ fileName, text }) => {
-    if (!GEMINI_API_KEY) {
-        throw new Error('GEMINI_API_KEY is not configured')
+const callGroq = async ({ fileName, text }) => {
+    if (!GROQ_API_KEY) {
+        throw new Error('GROQ_API_KEY is not configured')
     }
 
     const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
+        'https://api.groq.com/openai/v1/chat/completions',
         {
             method: 'POST',
             headers: {
-                'Content-Type': 'application/json'
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${GROQ_API_KEY}`
             },
             body: JSON.stringify({
-                contents: [
+                model: GROQ_MODEL,
+                messages: [
                     {
                         role: 'user',
-                        parts: [{ text: buildSummaryPrompt(fileName, text) }]
+                        content: buildSummaryPrompt(fileName, text)
                     }
                 ],
-                generationConfig: {
-                    temperature: 0.2,
-                    maxOutputTokens: 512,
-                    responseMimeType: 'application/json'
-                }
+                temperature: 0.2,
+                max_tokens: 512,
+                response_format: { type: 'json_object' }
             })
         }
     )
 
     if (!response.ok) {
         const errorText = await response.text().catch(() => '')
-        throw new Error(`Gemini request failed with status ${response.status}${errorText ? `: ${errorText}` : ''}`)
+        throw new Error(`Groq request failed with status ${response.status}${errorText ? `: ${errorText}` : ''}`)
     }
 
     const payload = await response.json()
-    const rawText = payload?.candidates?.[0]?.content?.parts?.map(part => part?.text || '').join('') || ''
+    const rawText = payload?.choices?.[0]?.message?.content || ''
     const parsed = extractJsonPayload(rawText)
 
     if (!parsed) {
-        throw new Error('Gemini response was not valid JSON')
+        throw new Error('Groq response was not valid JSON')
     }
 
     const summaryPoints = normalizeList(parsed.summaryPoints, 5)
@@ -150,7 +150,7 @@ export const generateAndStoreFileSummary = async (fileInput) => {
             return null
         }
 
-        const summary = await callGemini({ fileName: file.name, text: preparedText })
+        const summary = await callGroq({ fileName: file.name, text: preparedText })
 
         if (!summary.summaryPoints.length && !summary.summaryTags.length) {
             return null
