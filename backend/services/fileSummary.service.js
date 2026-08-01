@@ -22,19 +22,9 @@ const getFileBufferText = async (file) => {
 
     if ((file.extension || '').toLowerCase() === '.pdf') {
         const pdfModule = await import('pdf-parse')
-        const PDFParseClass = pdfModule?.PDFParse
-
-        if (typeof PDFParseClass !== 'function') {
-            throw new Error('pdf-parse module does not expose PDFParse class')
-        }
-
-        const parser = new PDFParseClass({ data: buffer })
-        try {
-            const parsed = await parser.getText()
-            return parsed?.text || ''
-        } finally {
-            await parser.destroy().catch(() => { })
-        }
+        const pdfParse = pdfModule.default || pdfModule
+        const data = await pdfParse(buffer)
+        return data?.text || ''
     }
 
     return buffer.toString('utf8')
