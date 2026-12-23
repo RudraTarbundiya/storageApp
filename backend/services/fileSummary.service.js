@@ -2,7 +2,12 @@ import File from '../models/fileModel.js'
 import { getS3ObjectBuffer } from './s3.service.js'
 
 const WORD_LIMIT = 3000
-const GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.1-8b-instant'
+const configuredGroqModel = process.env.GROQ_MODEL?.trim()
+const GROQ_MODEL = {
+    'gpt-oss 120b': 'openai/gpt-oss-120b',
+    'gpt-oss-120b': 'openai/gpt-oss-120b',
+    'gpt_oss_120b': 'openai/gpt-oss-120b'
+}[configuredGroqModel?.toLowerCase()] || configuredGroqModel || 'llama-3.1-8b-instant'
 const GROQ_API_KEY = process.env.GROQ_API_KEY
 
 const TEXT_EXTENSIONS = new Set([
